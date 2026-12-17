@@ -10,6 +10,34 @@ import {
 } from 'unocss'
 
 const BASE_FONT_SIZE = 4
+const SAFARI_164_PLACEHOLDER_COLOR_MIX_RE = /::placeholder\s*\{[^}]*color-mix\([^)]*currentColor[^)]*\)[^}]*\}/g
+
+function sanitizeSafari164PlaceholderCss(css: string | undefined) {
+  if (typeof css !== 'string' || !css.includes('color-mix('))
+    return css
+  // Safari/iOS 16.4–16.5 在 ::placeholder 中计算 color-mix(..., currentColor ...) 会触发 WebKit 崩溃（Bug 256171）
+  return css.replace(
+    SAFARI_164_PLACEHOLDER_COLOR_MIX_RE,
+    '::placeholder {\n  opacity: 1;\n  color: #9ca3af;\n}',
+  )
+}
+
+function patchWind4ForSafari164(preset: ReturnType<typeof presetWind4>) {
+  if (!preset.preflights)
+    return preset
+  return {
+    ...preset,
+    preflights: preset.preflights.map(preflight => ({
+      ...preflight,
+      getCSS(ctx: Parameters<typeof preflight.getCSS>[0]) {
+        const result = preflight.getCSS(ctx)
+        if (result && typeof (result as Promise<string | undefined>).then === 'function')
+          return (result as Promise<string | undefined>).then(sanitizeSafari164PlaceholderCss)
+        return sanitizeSafari164PlaceholderCss(result as string | undefined)
+      },
+    })),
+  }
+}
 
 export default defineConfig({
   shortcuts: [
@@ -21,13 +49,13 @@ export default defineConfig({
 
   ],
   presets: [
-    presetWind4({
+    patchWind4ForSafari164(presetWind4({
       preflights: {
         theme: {
           process: createRemToPxProcessor(BASE_FONT_SIZE),
         },
       },
-    }),
+    })),
     presetAttributify(),
     presetIcons({
       scale: 1.2,

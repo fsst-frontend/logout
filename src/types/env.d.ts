@@ -9,6 +9,7 @@ declare module '*.vue' {
 declare global {
   interface Window {
     __APP_CONFIG__?: {
+      PKG_NAME?: string
       // 接口地址
       H5_BASE_HOST: string
       // 接口地址

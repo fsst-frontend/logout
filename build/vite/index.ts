@@ -31,6 +31,13 @@ export function createVitePlugins(mode: string) {
 
     vue(),
 
+    // 部署时保留代理前缀；开发服务器从根路径加载仓库内的运行时配置。
+    {
+      name: 'dev-runtime-config-path',
+      apply: 'serve',
+      transformIndexHtml: (html: string) => html.replace('src="../env/env.js"', 'src="/polymer/env/env.js"'),
+    },
+
     // https://github.com/jbaubree/vite-plugin-sitemap
     Sitemap({
       outDir: env.VITE_APP_OUT_DIR || 'dist',
@@ -95,6 +102,27 @@ export function createVitePlugins(mode: string) {
     // https://github.com/antfu/vite-plugin-pwa
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        // 不预缓存构建产物：预缓存会让发版后的下一次打开仍跑旧版本，
+        // 旧版本再去请求新镜像里已不存在的带 hash 资源，图片坏图、chunk 加载失败
+        globPatterns: [],
+        navigateFallback: null,
+        // 手机上残留的旧版 SW（预缓存整套页面）换成本版时，把它给出的旧页面刷新一次（public/sw-upgrade.js）
+        importScripts: ['./sw-upgrade.js'],
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
+        runtimeCaching: [
+          {
+            urlPattern: ({ request }) => request.mode === 'navigate',
+            handler: 'NetworkFirst',
+            // 页面一律取最新版：不设超时，网慢也等服务器，只有断网才用缓存兜底
+            options: {
+              cacheName: 'html-cache',
+            },
+          },
+        ],
+      },
       includeAssets: ['favicon.svg', 'safari-pinned-tab.svg'],
       manifest: {
         name: 'vue3-vant-mobile',
@@ -102,17 +130,17 @@ export function createVitePlugins(mode: string) {
         theme_color: '#ffffff',
         icons: [
           {
-            src: '/pwa-192x192.png',
+            src: './pwa-192x192.png',
             sizes: '192x192',
             type: 'image/png',
           },
           {
-            src: '/pwa-512x512.png',
+            src: './pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
           },
           {
-            src: '/pwa-512x512.png',
+            src: './pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any maskable',
